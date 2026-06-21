@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>mediapipe-hand-cursor — demo</title>
+<style>
+  :root { color-scheme: dark; }
+  body {
+    margin: 0; min-height: 100vh; font: 16px/1.5 system-ui, sans-serif;
+    background: radial-gradient(circle at 50% 30%, #1a1f3a, #0a0c18);
+    color: #e7e2ff; display: flex; flex-direction: column; align-items: center;
+    gap: 1.2rem; padding: 2rem; box-sizing: border-box;
+  }
+  h1 { font-weight: 600; margin: 0; }
+  p { max-width: 40rem; text-align: center; opacity: .8; margin: 0; }
+  .row { display: flex; gap: 1rem; flex-wrap: wrap; justify-content: center; }
+  button {
+    font: inherit; padding: .7rem 1.4rem; border-radius: .8rem; cursor: pointer;
+    border: 1px solid #4a4f7a; background: #20254a; color: #e7e2ff;
+    transition: transform .1s, background .1s, box-shadow .1s;
+  }
+  button:hover, button.gz {
+    background: #2d3470; box-shadow: 0 0 0 2px #6f7bd6; transform: translateY(-1px);
+  }
+  #count { font-size: 2.4rem; font-weight: 700; min-height: 3rem; }
+  #status { font-size: .85rem; opacity: .6; min-height: 1.2rem; }
+  /* the hand cursor */
+  #cursor {
+    position: fixed; top: 0; left: 0; width: 26px; height: 26px; border-radius: 50%;
+    border: 2px solid #82eaff; background: rgba(130,234,255,.15); pointer-events: none;
+    transform: translate(-50%, -50%); display: none; z-index: 9999;
+    transition: width .08s, height .08s, background .08s;
+  }
+  #cursor.pinch { width: 16px; height: 16px; background: #82eaff; }
+  #cam { position: fixed; bottom: 12px; right: 12px; width: 160px; border-radius: 8px;
+    transform: scaleX(-1); opacity: .5; z-index: 9998; }
+</style>
+</head>
+<body>
+  <h1>✋ hand cursor</h1>
+  <p>Click <b>Enable hand tracking</b>, allow the camera, then point your index
+     finger at the screen. <b>Pinch</b> (thumb + index) to click a button — like
+     a mouse-down. First launch races GPU vs CPU and may take a few seconds.</p>
+  <button id="enable">Enable hand tracking</button>
+  <div id="count">0 clicks</div>
+  <div class="row">
+    <button data-inc="1">+1</button>
+    <button data-inc="5">+5</button>
+    <button data-inc="-1">−1</button>
+    <button id="reset">reset</button>
+  </div>
+  <div id="status"></div>
+
+  <div id="cursor"></div>
+  <video id="cam" muted playsinline></video>
+
+  <script type="module">
+    import { HandCursor } from './hand-cursor.js';
+
+    const cursorEl = document.getElementById('cursor');
+    const statusEl = document.getElementById('status');
+    const countEl  = document.getElementById('count');
+    let count = 0, hovered = null;
+
+    const setHover = (el) => {
+      if (el === hovered) return;
+      if (hovered) hovered.classList.remove('gz');
+      hovered = el;
+      if (el) el.classList.add('gz');
+    };
+    const buttonAt = (x, y) => {
+      const el = document.elementFromPoint(x, y);
+      return el && el.tagName === 'BUTTON' ? el : null;
+    };
+
+    const hc = new HandCursor({
+      video: document.getElementById('cam'),
+      onStatus: (m) => { statusEl.textContent = m; },
+      onCursor: ({ x, y, pinching, justPinched }) => {
+        if (x == null) { cursorEl.style.display = 'none'; setHover(null); return; }
+        cursorEl.style.display = 'block';
+        cursorEl.style.transform = `translate3d(${x}px, ${y}px, 0) translate(-50%, -50%)`;
+        cursorEl.classList.toggle('pinch', pinching);
+        if (!pinching) setHover(buttonAt(x, y));
+        if (justPinched && hovered) hovered.click();  // pinch = click
+      },
+    });
+
+    document.getElementById('enable').addEventListener('click', async (e) => {
+      e.target.disabled = true;
+      try { await hc.start(); e.target.textContent = 'hand tracking on'; }
+      catch (err) { statusEl.textContent = 'failed: ' + err.message; e.target.disabled = false; }
+    });
+
+    const render = () => { countEl.textContent = `${count} click${count === 1 ? '' : 's'}`; };
+    for (const b of document.querySelectorAll('[data-inc]'))
+      b.addEventListener('click', () => { count += +b.dataset.inc; render(); });
+    document.getElementById('reset').addEventListener('click', () => { count = 0; render(); });
+  </script>
+</body>
+</html>
